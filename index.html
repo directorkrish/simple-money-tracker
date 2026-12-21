@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simple Money Tracker</title>
+<style>
+:root{--bg:#f6f3ec;--card:#fff;--ink:#1d2a24;--mute:#5b6b63;--green:#1f6f4a;--red:#b3261e;--amber:#8a5a00;--line:#e2ddd0}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--ink);line-height:1.45}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:14px 16px;background:var(--green);color:#fff}
+header h1{font-size:1.15rem;margin:0}
+button,select,input{font:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink);padding:8px 12px;border-radius:8px}
+button.primary{background:var(--green);color:#fff;border-color:var(--green)}
+header button{background:rgba(255,255,255,.15);color:#fff;border-color:rgba(255,255,255,.5)}
+main>*{min-width:0}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #f5b700;outline-offset:2px}
+main{max-width:980px;margin:0 auto;padding:16px;display:grid;gap:16px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.card small{color:var(--mute)}
+.big{font-size:1.5rem;font-weight:700}
+.pos{color:var(--green)}.neg{color:var(--red)}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+input,select{padding:8px;border:1px solid var(--line);border-radius:8px;background:#fff;min-width:0;width:100%}
+table{width:100%;border-collapse:collapse}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;font-size:.92rem}
+td.num,th.num{text-align:right;white-space:nowrap}
+.bar{height:10px;background:var(--line);border-radius:6px;overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--green)}
+.bar.over>i{background:var(--red)}
+.warn{color:var(--amber);font-weight:600}
+.tablewrap{overflow-x:auto}
+.hide .amt{filter:blur(7px)}
+.note{color:var(--mute);font-size:.85rem}
+h2{font-size:1rem;margin:0 0 10px}
+@media(max-width:480px){main{padding:10px}.big{font-size:1.25rem}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Simple Money Tracker</h1>
+  <div>
+    <select id="month" aria-label="Month"></select>
+    <button id="hideBtn" type="button">Hide amounts</button>
+    <button id="exportBtn" type="button">Export CSV</button>
+    <button id="resetBtn" type="button">Reset demo data</button>
+  </div>
+</header>
+<main>
+  <section class="cards" id="summary"></section>
+
+  <section class="card">
+    <h2>Add entry</h2>
+    <form id="addForm">
+      <input type="date" id="fDate" required aria-label="Date">
+      <input type="text" id="fNote" placeholder="Note" required aria-label="Note">
+      <select id="fCat" aria-label="Category"></select>
+      <select id="fType" aria-label="Type"><option value="out">Expense</option><option value="in">Income</option></select>
+      <input type="number" id="fAmt" min="0.01" step="0.01" placeholder="Amount" required aria-label="Amount">
+      <button class="primary" type="submit">Add</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Budgets this month</h2>
+    <div id="budgets"></div>
+    <p class="note">Click a limit amount to change it.</p>
+  </section>
+
+  <section class="card">
+    <h2>Upcoming bills</h2>
+    <div class="tablewrap"><table id="bills"></table></div>
+  </section>
+
+  <section class="card">
+    <h2>Entries</h2>
+    <div class="tablewrap"><table id="list"></table></div>
+  </section>
+  <p class="note">All data stays in your browser (localStorage). The sample data is fictional.</p>
+</main>
+<script>
+const KEY='smt.v1';
+const CATS=['Food','Groceries','Transport','Rent','Bills','Fun','Health','Salary','Other'];
+const money=n=>'₹'+Number(n).toLocaleString('en-IN',{minimumFractionDigits:0,maximumFractionDigits:2});
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function demo(){
+  const d=new Date(),y=d.getFullYear(),m=String(d.getMonth()+1).padStart(2,'0');
+  const e=(day,note,cat,type,amt)=>({id:crypto.randomUUID(),date:`${y}-${m}-${String(day).padStart(2,'0')}`,note,cat,type,amt});
+  return{entries:[e(1,'Salary (sample)','Salary','in',50000),e(2,'Rent (sample)','Rent','out',12000),e(3,'Vegetables','Groceries','out',850),e(5,'Bus pass','Transport','out',600),e(7,'Lunch with friends','Food','out',900),e(9,'Movie','Fun','out',450),e(11,'Pharmacy','Health','out',380)],
+    budgets:{Food:3000,Groceries:6000,Transport:2000,Fun:1500,Health:2000},
+    bills:[{name:'Electricity (sample)',day:15,amt:1200},{name:'Internet (sample)',day:20,amt:700},{name:'Phone (sample)',day:25,amt:399}]};
+}
+let S=JSON.parse(localStorage.getItem(KEY)||'null')||demo();
+const save=()=>localStorage.setItem(KEY,JSON.stringify(S));
+const $=id=>document.getElementById(id);
+function months(){const s=new Set(S.entries.map(e=>e.date.slice(0,7)));s.add((()=>{const n=new Date();return n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0')})());return[...s].sort().reverse()}
+function render(){
+  const cur=$('month').value;
+  $('month').innerHTML=months().map(m=>`<option ${m===cur?'selected':''}>${m}</option>`).join('');
+  const mon=$('month').value;
+  const list=S.entries.filter(e=>e.date.startsWith(mon)).sort((a,b)=>b.date.localeCompare(a.date));
+  const inc=list.filter(e=>e.type==='in').reduce((a,e)=>a+e.amt,0);
+  const out=list.filter(e=>e.type==='out').reduce((a,e)=>a+e.amt,0);
+  $('summary').innerHTML=[['Income',inc,'pos'],['Spent',out,'neg'],['Left',inc-out,inc-out>=0?'pos':'neg']].map(([l,v,c])=>`<div class="card"><small>${l}</small><div class="big ${c} amt">${money(v)}</div></div>`).join('');
+  $('budgets').innerHTML=Object.entries(S.budgets).map(([c,lim])=>{
+    const sp=list.filter(e=>e.type==='out'&&e.cat===c).reduce((a,e)=>a+e.amt,0);
+    const pct=Math.min(100,Math.round(sp/lim*100)),over=sp>lim;
+    return`<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(c)} ${over?'<span class="warn">over budget</span>':sp>lim*.8?'<span class="warn">80% used</span>':''}</span><span class="amt">${money(sp)} / <a href="#" data-lim="${esc(c)}">${money(lim)}</a></span></div><div class="bar ${over?'over':''}"><i style="width:${pct}%"></i></div></div>`}).join('')||'<p class="note">No budgets yet.</p>';
+  const today=new Date().getDate();
+  $('bills').innerHTML='<tr><th>Bill</th><th>Due day</th><th class="num">Amount</th><th>Status</th></tr>'+S.bills.map(b=>{const diff=b.day-today;return`<tr><td>${esc(b.name)}</td><td>${b.day}</td><td class="num amt">${money(b.amt)}</td><td>${diff<0?'passed':diff<=3?'<span class="warn">due in '+diff+' d</span>':'in '+diff+' d'}</td></tr>`}).join('');
+  $('list').innerHTML='<tr><th>Date</th><th>Note</th><th>Category</th><th class="num">Amount</th><th></th></tr>'+(list.map(e=>`<tr><td>${e.date}</td><td>${esc(e.note)}</td><td>${esc(e.cat)}</td><td class="num amt ${e.type==='in'?'pos':'neg'}">${e.type==='in'?'+':'-'}${money(e.amt)}</td><td><button type="button" data-del="${e.id}" aria-label="Delete">✕</button></td></tr>`).join('')||'<tr><td colspan="5">No entries this month.</td></tr>');
+}
+$('fCat').innerHTML=CATS.map(c=>`<option>${c}</option>`).join('');
+$('fDate').valueAsDate=new Date();
+$('month').addEventListener('change',render);
+$('addForm').addEventListener('submit',ev=>{ev.preventDefault();
+  const note=$('fNote').value.trim();if(!note){$('fNote').value='';$('fNote').focus();return}
+  S.entries.push({id:crypto.randomUUID(),date:$('fDate').value,note,cat:$('fCat').value,type:$('fType').value,amt:parseFloat($('fAmt').value)});
+  save();$('fNote').value='';$('fAmt').value='';
+  $('month').innerHTML='';$('month').value='';render();$('month').value=$('fDate').value.slice(0,7);render();});
+document.addEventListener('click',ev=>{
+  const t=ev.target;
+  if(t.dataset.del){S.entries=S.entries.filter(e=>e.id!==t.dataset.del);save();render()}
+  if(t.dataset.lim){ev.preventDefault();const v=parseFloat(prompt('New limit for '+t.dataset.lim,S.budgets[t.dataset.lim]));if(v>0){S.budgets[t.dataset.lim]=v;save();render()}}
+});
+$('hideBtn').addEventListener('click',()=>{document.body.classList.toggle('hide');$('hideBtn').textContent=document.body.classList.contains('hide')?'Show amounts':'Hide amounts'});
+$('resetBtn').addEventListener('click',()=>{if(confirm('Replace everything with sample data?')){S=demo();save();render()}});
+$('exportBtn').addEventListener('click',()=>{
+  const q=v=>{v=String(v);if(/^[=+\-@\t\r]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
+  const csv='date,note,category,type,amount\n'+S.entries.map(e=>[e.date,q(e.note),e.cat,e.type,e.amt].join(',')).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='money-export.csv';a.click();});
+render();
+</script>
+</body>
+</html>
