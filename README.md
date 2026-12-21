@@ -5,7 +5,8 @@ A free, single-file personal money tracker. Open `index.html` in any browser. No
 ## Features
 - Income and expense entries by month
 - Category budgets with 80% and over-budget warnings
-- Upcoming bills list
+- Add and delete bills, with due-date status
+- Spending by category chart
 - "Hide amounts" button for privacy
 - Export to CSV
 - Sample data is fictional; **Reset demo data** restores it

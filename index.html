@@ -70,8 +70,19 @@ h2{font-size:1rem;margin:0 0 10px}
   </section>
 
   <section class="card">
+    <h2>Spending by category</h2>
+    <div id="cats"></div>
+  </section>
+
+  <section class="card">
     <h2>Upcoming bills</h2>
     <div class="tablewrap"><table id="bills"></table></div>
+    <form id="billForm" style="margin-top:10px">
+      <input type="text" id="bName" placeholder="Bill name" required aria-label="Bill name">
+      <input type="number" id="bDay" min="1" max="31" placeholder="Due day (1-31)" required aria-label="Due day">
+      <input type="number" id="bAmt" min="0.01" step="0.01" placeholder="Amount" required aria-label="Bill amount">
+      <button class="primary" type="submit">Add bill</button>
+    </form>
   </section>
 
   <section class="card">
@@ -109,7 +120,10 @@ function render(){
     const pct=Math.min(100,Math.round(sp/lim*100)),over=sp>lim;
     return`<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(c)} ${over?'<span class="warn">over budget</span>':sp>lim*.8?'<span class="warn">80% used</span>':''}</span><span class="amt">${money(sp)} / <a href="#" data-lim="${esc(c)}">${money(lim)}</a></span></div><div class="bar ${over?'over':''}"><i style="width:${pct}%"></i></div></div>`}).join('')||'<p class="note">No budgets yet.</p>';
   const today=new Date().getDate();
-  $('bills').innerHTML='<tr><th>Bill</th><th>Due day</th><th class="num">Amount</th><th>Status</th></tr>'+S.bills.map(b=>{const diff=b.day-today;return`<tr><td>${esc(b.name)}</td><td>${b.day}</td><td class="num amt">${money(b.amt)}</td><td>${diff<0?'passed':diff<=3?'<span class="warn">due in '+diff+' d</span>':'in '+diff+' d'}</td></tr>`}).join('');
+  $('bills').innerHTML='<tr><th>Bill</th><th>Due day</th><th class="num">Amount</th><th>Status</th><th></th></tr>'+S.bills.map(b=>{const diff=b.day-today;return`<tr><td>${esc(b.name)}</td><td>${b.day}</td><td class="num amt">${money(b.amt)}</td><td>${diff<0?'passed':diff<=3?'<span class="warn">due in '+diff+' d</span>':'in '+diff+' d'}</td><td><button type="button" data-delbill="${S.bills.indexOf(b)}" aria-label="Delete bill">✕</button></td></tr>`}).join('')||'<tr><td colspan="5">No bills yet.</td></tr>';
+  const bycat={};list.filter(e=>e.type==='out').forEach(e=>bycat[e.cat]=(bycat[e.cat]||0)+e.amt);
+  const top=Math.max(1,...Object.values(bycat));
+  $('cats').innerHTML=Object.entries(bycat).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div style="margin:8px 0"><div style="display:flex;justify-content:space-between"><span>${esc(c)}</span><span class="amt">${money(v)}</span></div><div class="bar"><i style="width:${Math.round(v/top*100)}%"></i></div></div>`).join('')||'<p class="note">No spending this month.</p>';
   $('list').innerHTML='<tr><th>Date</th><th>Note</th><th>Category</th><th class="num">Amount</th><th></th></tr>'+(list.map(e=>`<tr><td>${e.date}</td><td>${esc(e.note)}</td><td>${esc(e.cat)}</td><td class="num amt ${e.type==='in'?'pos':'neg'}">${e.type==='in'?'+':'-'}${money(e.amt)}</td><td><button type="button" data-del="${e.id}" aria-label="Delete">✕</button></td></tr>`).join('')||'<tr><td colspan="5">No entries this month.</td></tr>');
 }
 $('fCat').innerHTML=CATS.map(c=>`<option>${c}</option>`).join('');
@@ -120,8 +134,10 @@ $('addForm').addEventListener('submit',ev=>{ev.preventDefault();
   S.entries.push({id:crypto.randomUUID(),date:$('fDate').value,note,cat:$('fCat').value,type:$('fType').value,amt:parseFloat($('fAmt').value)});
   save();$('fNote').value='';$('fAmt').value='';
   $('month').innerHTML='';$('month').value='';render();$('month').value=$('fDate').value.slice(0,7);render();});
+$('billForm').addEventListener('submit',ev=>{ev.preventDefault();const name=$('bName').value.trim();if(!name)return;S.bills.push({name,day:parseInt($('bDay').value,10),amt:parseFloat($('bAmt').value)});S.bills.sort((a,b)=>a.day-b.day);save();$('bName').value='';$('bDay').value='';$('bAmt').value='';render()});
 document.addEventListener('click',ev=>{
   const t=ev.target;
+  if(t.dataset.delbill!==undefined){S.bills.splice(+t.dataset.delbill,1);save();render()}
   if(t.dataset.del){S.entries=S.entries.filter(e=>e.id!==t.dataset.del);save();render()}
   if(t.dataset.lim){ev.preventDefault();const v=parseFloat(prompt('New limit for '+t.dataset.lim,S.budgets[t.dataset.lim]));if(v>0){S.budgets[t.dataset.lim]=v;save();render()}}
 });
